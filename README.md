@@ -9,7 +9,7 @@ ESP32 + RS485 bridge waarmee een **OpenQuatt Heatpump Controller Q-edition** lok
 | Variant | Map | Geschikt voor | Vereiste OpenQuatt-versie | Kenmerken |
 | :--- | :--- | :--- | :--- | :--- |
 | **1. Universele HTTP Bridge** *(aanbevolen)* | `http-bridge/` | **Quatt V1.5, V2 & Duo** | **Standaard release (`v0.69.0+`)** | Eén firmware voor **Single én Duo** (instelbaar via `http://cic-bridge.local`), geen wijzigingen aan OpenQuatt nodig. |
-| **2. V1 Tweerichtings UDP Bridge** | `udp-v1-bridge/` | **Quatt V1 Single & Duo** *(met flowsensor & OT-thermostaat op de CiC)* | Fork `GtHbbrr/OpenQuatt` (`feature/local-udp-telemetry`) | Tweerichtingsverkeer: stuurt ODU-data naar de CiC én haalt **V1-flow**, **thermostaat** en **aanvoertemperatuur** op uit de CiC zonder HA. |
+| **2. V1 Tweerichtings UDP Bridge** | `udp-v1-bridge/` | **Quatt V1 Single & Duo** *(met flowsensor & OT-thermostaat op de CiC)* | OpenQuatt met *CiC-data communicatie* *(PR naar `OpenQuatt:main` in voorbereiding; nu al beschikbaar via `GtHbbrr/OpenQuatt`)* | Tweerichtingsverkeer: stuurt ODU-data naar de CiC én haalt **V1-flow**, **thermostaat** en **aanvoertemperatuur** op uit de CiC zonder HA. |
 
 ---
 
@@ -34,7 +34,7 @@ Sluit de RS485-transceiver aan op de ESP32 (standaard in `substitutions:`):
    * Controleer **Status HP1** (en **Status HP2** bij Duo).
 
 ### Route 2: V1 Tweerichtings UDP Bridge (`udp-v1-bridge/`)
-1. Vul in `openquatt-cic-bridge-UDP.yaml` onder `substitutions:` bij `cic_ip:` het IP-adres van jouw CiC in (bijv. `"192.168.178.109"`).
+1. Kies `openquatt-cic-bridge-UDP.yaml` (**Single**) of `openquatt-cic-bridge-UDP-DUO.yaml` (**Duo**) en vul onder `substitutions:` bij `cic_ip:` het IP-adres van jouw CiC in (bijv. `"192.168.178.109"`).
 2. Flash de ESP32 via ESPHome.
 3. Zet in OpenQuatt onder **Instellingen → Integraties** de schakelaar **CiC-data communicatie** op **Aan**.
    * **Aanvoertemperatuur** komt binnen via **HA-invoer**.
