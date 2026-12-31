@@ -21,5 +21,5 @@ Vanaf **OpenQuatt v0.67.0** is de ingebouwde CiC-koppeling via poort **M2** op d
 4. Ga in Home Assistant naar **Instellingen -> Apparaten & diensten -> ESPHome** en configureer de nieuwe bridge zodat deze toegang heeft tot de Home Assistant-entiteiten.
 
 ## Belangrijke aandachtspunten
-- **Single vs. Duo:** De meegeleverde YAML is geconfigureerd voor een **Single Quatt** (`hp1`). Voor een **Duo**-opstelling kan het `hp2`-blok (`address: 2`) uit de oorspronkelijke OpenQuatt `cic-bridge` configuratie (commit `383953f`) worden toegevoegd.
+- **Single vs. Duo:** Voor een **Single Quatt** (`hp1`) gebruik je `openquatt-cic-bridge.yaml`. Voor een **Duo**-opstelling (`hp1` op adres 1 en `hp2` op adres 2) gebruik je `openquatt-cic-bridge-DUO.yaml`.
 - **Waterflow op een Quatt V1 (pulsdraad van de flowmeter):** Bij een Quatt V1 is de fysieke flowmeter onder de cv-ketel standaard aangesloten op de OEM CiC. De CiC blijft voor zijn flowweergave (ook in de Quatt-app) altijd naar die eigen pulsingang kijken en haalt de flow **niet** uit de Modbus-verbinding met de buitenunit. Laat de pulsdraad van de flowmeter dus op de CiC aangesloten als je daar flow wilt blijven zien (en gebruik in OpenQuatt een opgeslagen flow-ijklijn of proxy-flow).
