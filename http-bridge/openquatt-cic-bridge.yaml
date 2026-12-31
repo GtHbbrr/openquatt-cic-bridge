@@ -1,0 +1,840 @@
+substitutions:
+  tx_pin: GPIO33
+  rx_pin: GPIO32
+  flow_control_pin: GPIO21
+  oq_web_username: ""
+  oq_web_password: ""
+
+esphome:
+  name: cic-bridge
+  friendly_name: OpenQuatt CiC Bridge
+  includes:
+    - oq_cic_bridge.h
+  on_boot:
+    priority: 200
+    then:
+      - lambda: |-
+          oq_cic::update_config(id(oq_host).state, id(oq_topology).current_option() == "Duo",
+                                "${oq_web_username}", "${oq_web_password}");
+          oq_cic::start_worker();
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+    advanced:
+      enable_lwip_mdns_queries: true
+
+json:
+
+logger:
+  baud_rate: 0
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  reboot_timeout: 0s
+  power_save_mode: none
+
+ota:
+  - platform: esphome
+
+web_server:
+  port: 80
+  version: 3
+  local: true
+  auth:
+    type: digest
+    username: admin
+    password: changeme
+
+text:
+  - platform: template
+    name: "OpenQuatt-adres"
+    id: oq_host
+    entity_category: config
+    mode: text
+    min_length: 1
+    max_length: 63
+    initial_value: "openquatt.local"
+    optimistic: true
+    restore_value: true
+    on_value:
+      then:
+        - lambda: |-
+            std::string clean;
+            if (oq_cic::is_valid_host_input(x, clean)) {
+              oq_cic::update_config(clean, id(oq_topology).current_option() == "Duo", nullptr, nullptr);
+            }
+
+select:
+  - platform: template
+    name: "Opstelling"
+    id: oq_topology
+    entity_category: config
+    options:
+      - "Single"
+      - "Duo"
+    initial_option: "Single"
+    optimistic: true
+    restore_value: true
+    on_value:
+      then:
+        - lambda: |-
+            oq_cic::update_config(id(oq_host).state, x == "Duo", nullptr, nullptr);
+
+text_sensor:
+  - platform: template
+    name: "Status HP1"
+    update_interval: 2s
+    lambda: return oq_cic::get_status_string(0);
+  - platform: template
+    name: "Status HP2"
+    update_interval: 2s
+    lambda: return oq_cic::get_status_string(1);
+
+uart:
+  id: uart_cic
+  tx_pin: ${tx_pin}
+  rx_pin: ${rx_pin}
+  baud_rate: 19200
+  data_bits: 8
+  parity: EVEN
+  stop_bits: 1
+  rx_timeout: 1
+
+modbus:
+  id: modbus_cic
+  uart_id: uart_cic
+  role: server
+  flow_control_pin: ${flow_control_pin}
+modbus_server:
+  - id: modbus_hp1
+    modbus_id: modbus_cic
+    address: 1
+    registers:
+      - address: 1999
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 1999, v) ? v : 0xFFFF;
+        write_lambda: |-
+          return true;
+      - address: 2006
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 2006, v) ? v : 0xFFFF;
+        write_lambda: |-
+          return true;
+      - address: 2010
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 2010, v) ? v : 0xFFFF;
+        write_lambda: |-
+          return true;
+      - address: 2015
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 2015, v) ? v : 0xFFFF;
+        write_lambda: |-
+          return true;
+      - address: 2099
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 2099, v) ? v : 0xFFFF;
+      - address: 2100
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 2100, v) ? v : 0xFFFF;
+      - address: 2101
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 2101, v) ? v : 0xFFFF;
+      - address: 2102
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 2102, v) ? v : 0xFFFF;
+      - address: 2103
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 2103, v) ? v : 0xFFFF;
+      - address: 2104
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 2104, v) ? v : 0xFFFF;
+      - address: 2105
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 2105, v) ? v : 0xFFFF;
+      - address: 2106
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 2106, v) ? v : 0xFFFF;
+      - address: 2107
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 2107, v) ? v : 0xFFFF;
+      - address: 2108
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 2108, v) ? v : 0xFFFF;
+      - address: 2109
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 2109, v) ? v : 0xFFFF;
+      - address: 2110
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 2110, v) ? v : 0xFFFF;
+      - address: 2111
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 2111, v) ? v : 0xFFFF;
+      - address: 2112
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 2112, v) ? v : 0xFFFF;
+      - address: 2113
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 2113, v) ? v : 0xFFFF;
+      - address: 2114
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 2114, v) ? v : 0xFFFF;
+      - address: 2115
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 2115, v) ? v : 0xFFFF;
+      - address: 2116
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 2116, v) ? v : 0xFFFF;
+      - address: 2117
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 2117, v) ? v : 0xFFFF;
+      - address: 2118
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 2118, v) ? v : 0xFFFF;
+      - address: 2119
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 2119, v) ? v : 0xFFFF;
+      - address: 2120
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 2120, v) ? v : 0xFFFF;
+      - address: 2121
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 2121, v) ? v : 0xFFFF;
+      - address: 2122
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 2122, v) ? v : 0xFFFF;
+      - address: 2123
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 2123, v) ? v : 0xFFFF;
+      - address: 2124
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 2124, v) ? v : 0xFFFF;
+      - address: 2125
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 2125, v) ? v : 0xFFFF;
+      - address: 2126
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 2126, v) ? v : 0xFFFF;
+      - address: 2127
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 2127, v) ? v : 0xFFFF;
+      - address: 2128
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 2128, v) ? v : 0xFFFF;
+      - address: 2129
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 2129, v) ? v : 0xFFFF;
+      - address: 2130
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 2130, v) ? v : 0xFFFF;
+      - address: 2131
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 2131, v) ? v : 0xFFFF;
+      - address: 2132
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 2132, v) ? v : 0xFFFF;
+      - address: 2133
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 2133, v) ? v : 0xFFFF;
+      - address: 2134
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 2134, v) ? v : 0xFFFF;
+      - address: 2135
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 2135, v) ? v : 0xFFFF;
+      - address: 2136
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 2136, v) ? v : 0xFFFF;
+      - address: 2137
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 2137, v) ? v : 0xFFFF;
+      - address: 2138
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 2138, v) ? v : 0xFFFF;
+      - address: 3509
+        read_lambda: |-
+          return 0;
+      - address: 3510
+        read_lambda: |-
+          return 0;
+      - address: 3999
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 3999, v) ? v : 0xFFFF;
+        write_lambda: |-
+          return true;
+      - address: 11006
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 11006, v) ? v : 0xFFFF;
+      - address: 11160
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 11160, v) ? v : 0xFFFF;
+      - address: 11161
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 11161, v) ? v : 0xFFFF;
+      - address: 11162
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 11162, v) ? v : 0xFFFF;
+      - address: 11163
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 11163, v) ? v : 0xFFFF;
+      - address: 11164
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 11164, v) ? v : 0xFFFF;
+      - address: 11165
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 11165, v) ? v : 0xFFFF;
+      - address: 11166
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 11166, v) ? v : 0xFFFF;
+      - address: 11167
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 11167, v) ? v : 0xFFFF;
+      - address: 11168
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 11168, v) ? v : 0xFFFF;
+      - address: 11169
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 11169, v) ? v : 0xFFFF;
+      - address: 11170
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 11170, v) ? v : 0xFFFF;
+      - address: 11171
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 11171, v) ? v : 0xFFFF;
+      - address: 11172
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 11172, v) ? v : 0xFFFF;
+      - address: 11173
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 11173, v) ? v : 0xFFFF;
+      - address: 11174
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 11174, v) ? v : 0xFFFF;
+      - address: 11175
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 11175, v) ? v : 0xFFFF;
+      - address: 11176
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 11176, v) ? v : 0xFFFF;
+      - address: 11177
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 11177, v) ? v : 0xFFFF;
+      - address: 11178
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 11178, v) ? v : 0xFFFF;
+      - address: 11179
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 11179, v) ? v : 0xFFFF;
+      - address: 11219
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 11219, v) ? v : 0xFFFF;
+      - address: 11220
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 11220, v) ? v : 0xFFFF;
+      - address: 11221
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 11221, v) ? v : 0xFFFF;
+      - address: 11222
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 11222, v) ? v : 0xFFFF;
+      - address: 11223
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 11223, v) ? v : 0xFFFF;
+      - address: 11224
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 11224, v) ? v : 0xFFFF;
+      - address: 11225
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 11225, v) ? v : 0xFFFF;
+      - address: 11226
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 11226, v) ? v : 0xFFFF;
+      - address: 11227
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 11227, v) ? v : 0xFFFF;
+      - address: 11228
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 11228, v) ? v : 0xFFFF;
+      - address: 11229
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 11229, v) ? v : 0xFFFF;
+      - address: 11230
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 11230, v) ? v : 0xFFFF;
+      - address: 11231
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 11231, v) ? v : 0xFFFF;
+      - address: 11232
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 11232, v) ? v : 0xFFFF;
+      - address: 11233
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 11233, v) ? v : 0xFFFF;
+      - address: 11234
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 11234, v) ? v : 0xFFFF;
+      - address: 11235
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 11235, v) ? v : 0xFFFF;
+      - address: 11236
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 11236, v) ? v : 0xFFFF;
+      - address: 11237
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 11237, v) ? v : 0xFFFF;
+      - address: 11238
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(0, 11238, v) ? v : 0xFFFF;
+
+  - id: modbus_hp2
+    modbus_id: modbus_cic
+    address: 2
+    registers:
+      - address: 1999
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 1999, v) ? v : 0xFFFF;
+        write_lambda: |-
+          return true;
+      - address: 2006
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 2006, v) ? v : 0xFFFF;
+        write_lambda: |-
+          return true;
+      - address: 2010
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 2010, v) ? v : 0xFFFF;
+        write_lambda: |-
+          return true;
+      - address: 2015
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 2015, v) ? v : 0xFFFF;
+        write_lambda: |-
+          return true;
+      - address: 2099
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 2099, v) ? v : 0xFFFF;
+      - address: 2100
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 2100, v) ? v : 0xFFFF;
+      - address: 2101
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 2101, v) ? v : 0xFFFF;
+      - address: 2102
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 2102, v) ? v : 0xFFFF;
+      - address: 2103
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 2103, v) ? v : 0xFFFF;
+      - address: 2104
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 2104, v) ? v : 0xFFFF;
+      - address: 2105
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 2105, v) ? v : 0xFFFF;
+      - address: 2106
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 2106, v) ? v : 0xFFFF;
+      - address: 2107
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 2107, v) ? v : 0xFFFF;
+      - address: 2108
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 2108, v) ? v : 0xFFFF;
+      - address: 2109
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 2109, v) ? v : 0xFFFF;
+      - address: 2110
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 2110, v) ? v : 0xFFFF;
+      - address: 2111
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 2111, v) ? v : 0xFFFF;
+      - address: 2112
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 2112, v) ? v : 0xFFFF;
+      - address: 2113
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 2113, v) ? v : 0xFFFF;
+      - address: 2114
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 2114, v) ? v : 0xFFFF;
+      - address: 2115
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 2115, v) ? v : 0xFFFF;
+      - address: 2116
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 2116, v) ? v : 0xFFFF;
+      - address: 2117
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 2117, v) ? v : 0xFFFF;
+      - address: 2118
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 2118, v) ? v : 0xFFFF;
+      - address: 2119
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 2119, v) ? v : 0xFFFF;
+      - address: 2120
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 2120, v) ? v : 0xFFFF;
+      - address: 2121
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 2121, v) ? v : 0xFFFF;
+      - address: 2122
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 2122, v) ? v : 0xFFFF;
+      - address: 2123
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 2123, v) ? v : 0xFFFF;
+      - address: 2124
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 2124, v) ? v : 0xFFFF;
+      - address: 2125
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 2125, v) ? v : 0xFFFF;
+      - address: 2126
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 2126, v) ? v : 0xFFFF;
+      - address: 2127
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 2127, v) ? v : 0xFFFF;
+      - address: 2128
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 2128, v) ? v : 0xFFFF;
+      - address: 2129
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 2129, v) ? v : 0xFFFF;
+      - address: 2130
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 2130, v) ? v : 0xFFFF;
+      - address: 2131
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 2131, v) ? v : 0xFFFF;
+      - address: 2132
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 2132, v) ? v : 0xFFFF;
+      - address: 2133
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 2133, v) ? v : 0xFFFF;
+      - address: 2134
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 2134, v) ? v : 0xFFFF;
+      - address: 2135
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 2135, v) ? v : 0xFFFF;
+      - address: 2136
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 2136, v) ? v : 0xFFFF;
+      - address: 2137
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 2137, v) ? v : 0xFFFF;
+      - address: 2138
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 2138, v) ? v : 0xFFFF;
+      - address: 3509
+        read_lambda: |-
+          return 0;
+      - address: 3510
+        read_lambda: |-
+          return 0;
+      - address: 3999
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 3999, v) ? v : 0xFFFF;
+        write_lambda: |-
+          return true;
+      - address: 11006
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 11006, v) ? v : 0xFFFF;
+      - address: 11160
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 11160, v) ? v : 0xFFFF;
+      - address: 11161
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 11161, v) ? v : 0xFFFF;
+      - address: 11162
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 11162, v) ? v : 0xFFFF;
+      - address: 11163
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 11163, v) ? v : 0xFFFF;
+      - address: 11164
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 11164, v) ? v : 0xFFFF;
+      - address: 11165
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 11165, v) ? v : 0xFFFF;
+      - address: 11166
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 11166, v) ? v : 0xFFFF;
+      - address: 11167
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 11167, v) ? v : 0xFFFF;
+      - address: 11168
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 11168, v) ? v : 0xFFFF;
+      - address: 11169
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 11169, v) ? v : 0xFFFF;
+      - address: 11170
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 11170, v) ? v : 0xFFFF;
+      - address: 11171
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 11171, v) ? v : 0xFFFF;
+      - address: 11172
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 11172, v) ? v : 0xFFFF;
+      - address: 11173
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 11173, v) ? v : 0xFFFF;
+      - address: 11174
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 11174, v) ? v : 0xFFFF;
+      - address: 11175
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 11175, v) ? v : 0xFFFF;
+      - address: 11176
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 11176, v) ? v : 0xFFFF;
+      - address: 11177
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 11177, v) ? v : 0xFFFF;
+      - address: 11178
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 11178, v) ? v : 0xFFFF;
+      - address: 11179
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 11179, v) ? v : 0xFFFF;
+      - address: 11219
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 11219, v) ? v : 0xFFFF;
+      - address: 11220
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 11220, v) ? v : 0xFFFF;
+      - address: 11221
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 11221, v) ? v : 0xFFFF;
+      - address: 11222
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 11222, v) ? v : 0xFFFF;
+      - address: 11223
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 11223, v) ? v : 0xFFFF;
+      - address: 11224
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 11224, v) ? v : 0xFFFF;
+      - address: 11225
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 11225, v) ? v : 0xFFFF;
+      - address: 11226
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 11226, v) ? v : 0xFFFF;
+      - address: 11227
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 11227, v) ? v : 0xFFFF;
+      - address: 11228
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 11228, v) ? v : 0xFFFF;
+      - address: 11229
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 11229, v) ? v : 0xFFFF;
+      - address: 11230
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 11230, v) ? v : 0xFFFF;
+      - address: 11231
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 11231, v) ? v : 0xFFFF;
+      - address: 11232
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 11232, v) ? v : 0xFFFF;
+      - address: 11233
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 11233, v) ? v : 0xFFFF;
+      - address: 11234
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 11234, v) ? v : 0xFFFF;
+      - address: 11235
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 11235, v) ? v : 0xFFFF;
+      - address: 11236
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 11236, v) ? v : 0xFFFF;
+      - address: 11237
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 11237, v) ? v : 0xFFFF;
+      - address: 11238
+        read_lambda: |-
+          uint16_t v = 0;
+          return oq_cic::read_register(1, 11238, v) ? v : 0xFFFF;

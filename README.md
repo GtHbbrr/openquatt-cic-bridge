@@ -1,25 +1,47 @@
-# OpenQuatt CiC Bridge (ESP32 + RS485)
+# OpenQuatt CiC Bridge (Standalone — Zonder Home Assistant of MQTT)
 
-Vanaf **OpenQuatt v0.67.0** is de ingebouwde CiC-koppeling via poort **M2** op de Heatpump Controller Q verwijderd. Met deze ESPHome-configuratie kun je **iedere ESP32 in combinatie met een RS485-module** (zoals een ESP32 + MAX485/SP3485, een Waveshare RS485-bordje, of een oudere Electropaultje Heatpump Listener) inzetten als zelfstandige **CiC-bridge**, zodat je originele Quatt CiC en de Quatt-app blijven werken terwijl je op de nieuwste OpenQuatt-firmware (`v0.67` / `v0.68+`) draait.
+ESP32 + RS485 bridge waarmee een **OpenQuatt Heatpump Controller Q-edition** lokaal communiceert met de originele **Quatt CiC** en de **Quatt-app**, **zonder Home Assistant of MQTT**.
 
-## Hoe het werkt
-1. **OpenQuatt Controller (v0.67+):** Stuurt de Quatt ODU aan via M1 en stuurt alle ODU-sensoren naar Home Assistant.
-2. **ESP32 + RS485 (ESPHome):** Leest de `openquatt_hp1_...` sensoren uit Home Assistant en biedt deze via RS485 aan als Modbus-slave (`address: 1`, `19200 baud`, `8E1`) voor de OEM Quatt CiC.
+---
 
-## Hardware & Bedrading
-- **UART-instellingen (`19200 baud`, `8E1`):**
-  - De meegeleverde YAML (`openquatt-cic-bridge.yaml`) is direct klaar voor een **Electropaultje Heatpump Listener v3.0** (`rx_pin: GPIO32` met pull-up, `tx_pin: GPIO33`, `flow_control_pin: GPIO21` onder `uart:`).
-  - Gebruik je een ander ESP32-bordje? Pas dan onder `esp32:` en `uart:` het `board:`-type en jouw `tx_pin` / `rx_pin` aan.
-  - Gebruik je een RS485-module met **automatische richtingsschakeling** (auto-direction, zonder DE/RE-pin), verwijder dan de regel `flow_control_pin: GPIO21`.
-- **Aansluiting CiC:** Sluit de 2-aderige RS485-kabel van de USB-naar-RS485-adapter op de CiC aan op de **A**- en **B**-klemmen van je RS485-module.
-  > **Let op (polariteit):** A en B zitten op sommige RS485-modules omgekeerd ten opzichte van poort M2 op de OpenQuatt Q-controller. Ontvangt de CiC geen data? Wissel dan A en B om.
+## Kies jouw opstelling
 
-## Installatie in Home Assistant (ESPHome Builder)
-1. Maak een nieuw apparaat aan in **ESPHome Builder** en plak de inhoud van `openquatt-cic-bridge.yaml`.
-2. Controleer bovenaan of `ha_entity_prefix` overeenkomt met jouw OpenQuatt-entiteiten in Home Assistant (standaard `openquatt`).
-3. Installeer de firmware op de ESP32.
-4. Ga in Home Assistant naar **Instellingen -> Apparaten & diensten -> ESPHome** en configureer de nieuwe bridge zodat deze toegang heeft tot de Home Assistant-entiteiten.
+| Variant | Map | Geschikt voor | Vereiste OpenQuatt-versie | Kenmerken |
+| :--- | :--- | :--- | :--- | :--- |
+| **1. Universele HTTP Bridge** *(aanbevolen)* | `http-bridge/` | **Quatt V1.5, V2 & Duo** | **Standaard release (`v0.69.0+`)** | Eén firmware voor **Single én Duo** (instelbaar via `http://cic-bridge.local`), geen wijzigingen aan OpenQuatt nodig. |
+| **2. V1 Tweerichtings UDP Bridge** | `udp-v1-bridge/` | **Quatt V1** *(met flowsensor & OT-thermostaat op de CiC)* | Fork `GtHbbrr/OpenQuatt` (`feature/local-udp-telemetry`) | Tweerichtingsverkeer: stuurt ODU-data naar de CiC én haalt **V1-flow**, **thermostaat** en **aanvoertemperatuur** op uit de CiC zonder HA. |
 
-## Belangrijke aandachtspunten
-- **Single vs. Duo:** Voor een **Single Quatt** (`hp1`) gebruik je `openquatt-cic-bridge.yaml`. Voor een **Duo**-opstelling (`hp1` op adres 1 en `hp2` op adres 2) gebruik je `openquatt-cic-bridge-DUO.yaml`.
-- **Waterflow op een Quatt V1 (pulsdraad van de flowmeter):** Bij een Quatt V1 is de fysieke flowmeter onder de cv-ketel standaard aangesloten op de OEM CiC. De CiC blijft voor zijn flowweergave (ook in de Quatt-app) altijd naar die eigen pulsingang kijken en haalt de flow **niet** uit de Modbus-verbinding met de buitenunit. Laat de pulsdraad van de flowmeter dus op de CiC aangesloten als je daar flow wilt blijven zien (en gebruik in OpenQuatt een opgeslagen flow-ijklijn of proxy-flow).
+---
+
+## Hardware & Aansluiting (ESP32 + MAX485 / RS485)
+
+Sluit de RS485-transceiver aan op de ESP32 (standaard in `substitutions:`):
+* **TX (`GPIO33`)** → `DI`
+* **RX (`GPIO32`)** → `RO`
+* **Flow control (`GPIO21`)** → `DE` + `RE` (doorverbonden)
+* **RS485 A / B** → CiC RS485-poort (`19200 baud, 8E1`)
+
+---
+
+## Installatie & Gebruik
+
+### Route 1: Universele HTTP Bridge (`http-bridge/`)
+1. Kopieer zowel **`openquatt-cic-bridge.yaml`** als **`oq_cic_bridge.h`** naar je ESPHome-map (en zorg dat `wifi_ssid` en `wifi_password` in je `secrets.yaml` staan, zie `secrets.example.yaml`).
+2. Compileer en flash de ESP32 via ESPHome.
+3. Open **`http://cic-bridge.local`** in je browser (standaard inlog: `admin` / `changeme`):
+   * Stel **OpenQuatt-adres** in (standaard `openquatt.local` of het IP-adres van je Q-controller).
+   * Kies bij **Opstelling** voor **`Single`** of **`Duo`**.
+   * Controleer **Status HP1** (en **Status HP2** bij Duo).
+
+### Route 2: V1 Tweerichtings UDP Bridge (`udp-v1-bridge/`)
+1. Vul in `openquatt-cic-bridge-UDP.yaml` onder `substitutions:` bij `cic_ip:` het IP-adres van jouw CiC in (bijv. `"192.168.178.109"`).
+2. Flash de ESP32 via ESPHome.
+3. Zet in OpenQuatt onder **Instellingen → Integraties** de schakelaar **CiC-data communicatie** op **Aan**.
+   * **Aanvoertemperatuur** komt binnen via **HA-invoer**.
+   * **Kamertemperatuur**, **Kamer setpoint** en **Warmtetoestemming** komen binnen via **API-invoer**.
+   * **V1-flow (`qc.flowRateFiltered`)** wordt direct overgenomen door **Controller-flowmeter** (`Auto / Lokaal`).
+
+---
+
+## Oude versie (Home Assistant / MQTT)
+De eerdere YAML-bestanden voor gebruik met Home Assistant en MQTT staan ter referentie in `legacy-ha-mqtt/`.

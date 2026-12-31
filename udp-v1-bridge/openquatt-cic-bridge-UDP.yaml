@@ -1,0 +1,489 @@
+substitutions:
+  device_name: openquatt-to-cic-bridge-udp
+  friendly_name: OpenQuatt-to-CiC-bridge-UDP
+  udp_port: "18531"
+  cic_ip: ""   # Vul hier het IP-adres van je CiC in voor V1-flow, thermostaat & aanvoertemperatuur zonder HA
+  openquatt_host: "openquatt.local"
+
+wifi:
+  networks:
+    - ssid: !secret wifi_ssid
+      password: !secret wifi_password
+  reboot_timeout: 0s
+  fast_connect: true
+  power_save_mode: none
+  min_auth_mode: wpa2
+
+web_server:
+  port: 80
+
+ota:
+  - platform: esphome
+
+logger:
+  level: INFO
+  baud_rate: 0
+
+esphome:
+  name: ${device_name}
+  friendly_name: ${friendly_name}
+  min_version: 2026.6.2
+  name_add_mac_suffix: false
+  includes:
+    - <lwip/sockets.h>
+    - <fcntl.h>
+    - <cmath>
+    - <cstring>
+  on_boot:
+    priority: -100
+    then:
+      - lambda: |-
+          int sock = lwip_socket(AF_INET, SOCK_DGRAM, IPPROTO_IP);
+          if (sock >= 0) {
+            int enable = 1;
+            lwip_setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, &enable, sizeof(enable));
+            lwip_setsockopt(sock, SOL_SOCKET, SO_BROADCAST, &enable, sizeof(enable));
+            lwip_fcntl(sock, F_SETFL, O_NONBLOCK);
+            struct sockaddr_in addr{};
+            addr.sin_family = AF_INET;
+            addr.sin_addr.s_addr = htonl(INADDR_ANY);
+            addr.sin_port = htons(${udp_port});
+            if (lwip_bind(sock, reinterpret_cast<struct sockaddr*>(&addr), sizeof(addr)) == 0) {
+              id(udp_sock_fd) = sock;
+              ESP_LOGI("cic_udp", "Listening on UDP port %s", "${udp_port}");
+            } else {
+              lwip_close(sock);
+            }
+          }
+
+esp32:
+  board: esp32dev
+  flash_size: 4MB
+  cpu_frequency: 240MHz
+  framework:
+    type: esp-idf
+    version: recommended
+    sdkconfig_options:
+      COMPILER_OPTIMIZATION_SIZE: y
+      CONFIG_BT_ENABLED: n
+
+status_led:
+  pin:
+    number: GPIO19
+
+globals:
+  - id: oq_ip_addr
+    type: uint32_t
+    restore_value: false
+    initial_value: "0"
+  - id: udp_sock_fd
+    type: int
+    restore_value: false
+    initial_value: "-1"
+  - id: cic_room_temp
+    type: float
+    restore_value: false
+    initial_value: "20.0"
+  - id: cic_room_setpoint
+    type: float
+    restore_value: false
+    initial_value: "20.0"
+  - id: cic_ch_enabled
+    type: bool
+    restore_value: false
+    initial_value: "false"
+  - id: hp1_regs
+    type: uint16_t[45]
+    restore_value: false
+http_request:
+  verify_ssl: false
+  timeout: 3s
+
+interval:
+  - interval: 100ms
+    then:
+      - lambda: |-
+          int sock = id(udp_sock_fd);
+          if (sock < 0) return;
+          uint8_t buf[96];
+          struct sockaddr_in from{};
+          socklen_t from_len = sizeof(from);
+          int len = lwip_recvfrom(sock, buf, sizeof(buf), 0, reinterpret_cast<struct sockaddr*>(&from), &from_len);
+          if (len < 68) return;
+          id(oq_ip_addr) = from.sin_addr.s_addr;
+          if (buf[0] != 'O' || buf[1] != 'Q' || buf[2] != 'T' || buf[3] != 1 || buf[4] != 1 || buf[5] != 0) return;
+
+          auto u16 = [&](int off) -> uint16_t {
+            return static_cast<uint16_t>(buf[off]) | (static_cast<uint16_t>(buf[off + 1]) << 8U);
+          };
+          auto temp_reg = [&](int off) -> uint16_t {
+            int16_t raw = static_cast<int16_t>(u16(off));
+            if (raw == INT16_MIN) return 0;
+            int32_t scaled = static_cast<int32_t>(raw) + 3000;
+            return scaled < 0 ? 0 : static_cast<uint16_t>(scaled);
+          };
+
+          uint16_t* r = id(hp1_regs);
+          r[0]  = u16(8);
+          r[1]  = static_cast<uint16_t>(lroundf(u16(10) * 0.1f));
+          r[2]  = u16(12);
+          r[3]  = u16(14);
+          r[4]  = u16(16);
+          r[5]  = u16(18);
+          r[6]  = u16(20);
+          r[8]  = u16(22);
+          uint16_t flags = u16(24);
+          r[9]  = flags & 0x0FFFU;
+          r[11] = temp_reg(26);
+          r[12] = temp_reg(28);
+          r[13] = temp_reg(30);
+          r[14] = temp_reg(32);
+          r[17] = u16(34) == UINT16_MAX ? 0 : u16(34);
+          r[18] = u16(36) == UINT16_MAX ? 0 : u16(36);
+          r[19] = (flags & (1U << 12)) ? 1 : 0;
+          r[23] = 0x011E;
+          r[32] = temp_reg(38);
+          r[33] = temp_reg(40);
+          r[34] = temp_reg(42);
+          r[35] = temp_reg(44);
+          r[36] = temp_reg(46);
+          r[38] = u16(48) == UINT16_MAX ? 0 : u16(48);
+          float flow_lph = u16(50) == UINT16_MAX ? 0.0f : (u16(50) * 0.1f);
+          r[39] = static_cast<uint16_t>(lroundf(flow_lph / 0.618f));
+
+
+  - interval: 2s
+    then:
+      - if:
+          condition:
+            lambda: 'return std::string("${cic_ip}").length() > 0;'
+          then:
+            - http_request.get:
+                url: "http://${cic_ip}:8080/beta/feed/data.json"
+                capture_response: true
+                max_response_buffer_size: 4096
+                on_response:
+                  then:
+                    - lambda: |-
+                        if (response->status_code != 200) return;
+                        json::parse_json(body, [&](JsonObject root) -> bool {
+                          float supply = NAN;
+                          if (root["flowMeter"].is<JsonObject>() && root["flowMeter"]["waterSupplyTemperature"].is<float>()) {
+                            supply = root["flowMeter"]["waterSupplyTemperature"].as<float>();
+                          }
+                          float r_temp = NAN, r_set = NAN, cic_flow = NAN;
+                          bool r_valid = false, ch_en = false;
+                          if (root["qc"].is<JsonObject>() && root["qc"]["flowRateFiltered"].is<float>()) {
+                            cic_flow = root["qc"]["flowRateFiltered"].as<float>();
+                          }
+                          if (root["thermostat"].is<JsonObject>()) {
+                            JsonObject th = root["thermostat"].as<float>() ? JsonObject() : root["thermostat"].as<JsonObject>();
+                            if (th["otFtRoomTemperature"].is<float>()) {
+                              r_temp = th["otFtRoomTemperature"].as<float>();
+                              r_valid = true;
+                            }
+                            if (th["otFtRoomSetpoint"].is<float>()) {
+                              r_set = th["otFtRoomSetpoint"].as<float>();
+                            }
+                            if (th["otFtChEnabled"].is<bool>()) {
+                              ch_en = th["otFtChEnabled"].as<bool>();
+                            }
+                          }
+                          int sock = id(udp_sock_fd);
+                          uint32_t oq_ip = id(oq_ip_addr);
+                          if (sock >= 0 && oq_ip != 0 && (std::isfinite(supply) || r_valid || std::isfinite(cic_flow))) {
+                            auto wr_i16 = [](uint8_t* p, float v) {
+                              int16_t raw = std::isfinite(v) ? static_cast<int16_t>(lroundf(v * 100.0f)) : INT16_MIN;
+                              p[0] = static_cast<uint8_t>(raw & 0xFF);
+                              p[1] = static_cast<uint8_t>((raw >> 8) & 0xFF);
+                            };
+                            uint16_t flow_raw = (std::isfinite(cic_flow) && cic_flow >= 0.0f) ? static_cast<uint16_t>(lroundf(cic_flow * 10.0f)) : UINT16_MAX;
+                            uint8_t sframe[14]{};
+                            sframe[0] = 'O'; sframe[1] = 'Q'; sframe[2] = 'T';
+                            sframe[3] = 1; sframe[4] = 2;
+                            sframe[5] = (std::isfinite(supply) ? 1 : 0) | (r_valid ? 2 : 0) | (ch_en ? 4 : 0);
+                            wr_i16(sframe + 6, supply);
+                            wr_i16(sframe + 8, r_temp);
+                            wr_i16(sframe + 10, r_set);
+                            sframe[12] = static_cast<uint8_t>(flow_raw & 0xFF);
+                            sframe[13] = static_cast<uint8_t>((flow_raw >> 8) & 0xFF);
+                            struct sockaddr_in to{};
+                            to.sin_family = AF_INET;
+                            to.sin_port = htons(${udp_port});
+                            to.sin_addr.s_addr = oq_ip;
+                            lwip_sendto(sock, sframe, sizeof(sframe), 0, reinterpret_cast<struct sockaddr*>(&to), sizeof(to));
+                          }
+                          return true;
+                        });
+uart:
+  - id: mod_bus
+    tx_pin: GPIO33
+    rx_pin:
+      number: GPIO32
+      mode:
+        input: true
+        pullup: true
+    flow_control_pin: GPIO21
+    baud_rate: 19200
+    data_bits: 8
+    stop_bits: 1
+    parity: EVEN
+    rx_full_threshold: 1
+    rx_timeout: 1
+
+modbus:
+  - uart_id: mod_bus
+    id: modbus1
+    role: server
+
+modbus_server:
+  - id: hp1_server
+    address: 1
+    modbus_id: modbus1
+    courtesy_response:
+      enabled: true
+      register_last_address: 5000
+      register_value: 0
+    registers:
+      - address: 1999
+        value_type: U_WORD
+        read_lambda: return 0;
+        write_lambda: |-
+          ESP_LOGI("modbus_server", "HP1 R1999 compressor level <- %u", x);
+          return true;
+      - address: 2006
+        value_type: U_WORD
+        read_lambda: return 0;
+        write_lambda: |-
+          ESP_LOGI("modbus_server", "HP1 R2006 silent mode <- %u", x);
+          return true;
+      - address: 2010
+        value_type: U_WORD
+        read_lambda: return 0;
+        write_lambda: |-
+          ESP_LOGI("modbus_server", "HP1 R2010 pump mode <- %u", x);
+          return true;
+      - address: 2015
+        value_type: U_WORD
+        read_lambda: return 0;
+        write_lambda: |-
+          ESP_LOGI("modbus_server", "HP1 R2015 pump level <- %u", x);
+          return true;
+      - address: 3999
+        value_type: U_WORD
+        read_lambda: return 0;
+        write_lambda: |-
+          ESP_LOGI("modbus_server", "HP1 R3999 working mode <- %u", x);
+          return true;
+      - address: 2099
+        value_type: U_WORD
+        read_lambda: return id(hp1_regs)[0];
+      - address: 2100
+        value_type: U_WORD
+        read_lambda: return id(hp1_regs)[1];
+      - address: 2101
+        value_type: U_WORD
+        read_lambda: return id(hp1_regs)[2];
+      - address: 2102
+        value_type: U_WORD
+        read_lambda: return id(hp1_regs)[3];
+      - address: 2103
+        value_type: U_WORD
+        read_lambda: return id(hp1_regs)[4];
+      - address: 2104
+        value_type: U_WORD
+        read_lambda: return id(hp1_regs)[5];
+      - address: 2105
+        value_type: U_WORD
+        read_lambda: return id(hp1_regs)[6];
+      - address: 2106
+        value_type: U_WORD
+        read_lambda: |-
+          return 0;
+      - address: 2107
+        value_type: U_WORD
+        read_lambda: return id(hp1_regs)[8];
+      - address: 2108
+        value_type: U_WORD
+        read_lambda: return id(hp1_regs)[9];
+      - address: 2109
+        value_type: U_WORD
+        read_lambda: |-
+          return 0;
+      - address: 2110
+        value_type: U_WORD
+        read_lambda: return id(hp1_regs)[11];
+      - address: 2111
+        value_type: U_WORD
+        read_lambda: return id(hp1_regs)[12];
+      - address: 2112
+        value_type: U_WORD
+        read_lambda: return id(hp1_regs)[13];
+      - address: 2113
+        value_type: U_WORD
+        read_lambda: return id(hp1_regs)[14];
+      - address: 2114
+        value_type: U_WORD
+        read_lambda: |-
+          return 0;
+      - address: 2116
+        value_type: U_WORD
+        read_lambda: return id(hp1_regs)[17];
+      - address: 2117
+        value_type: U_WORD
+        read_lambda: return id(hp1_regs)[18];
+      - address: 2118
+        value_type: U_WORD
+        read_lambda: return id(hp1_regs)[19];
+      - address: 2122
+        value_type: U_WORD
+        read_lambda: return id(hp1_regs)[23];
+      - address: 2131
+        value_type: U_WORD
+        read_lambda: return id(hp1_regs)[32];
+      - address: 2132
+        value_type: U_WORD
+        read_lambda: return id(hp1_regs)[33];
+      - address: 2133
+        value_type: U_WORD
+        read_lambda: return id(hp1_regs)[34];
+      - address: 2134
+        value_type: U_WORD
+        read_lambda: return id(hp1_regs)[35];
+      - address: 2135
+        value_type: U_WORD
+        read_lambda: return id(hp1_regs)[36];
+      - address: 2136
+        value_type: U_WORD
+        read_lambda: |-
+          return 0;
+      - address: 2137
+        value_type: U_WORD
+        read_lambda: return id(hp1_regs)[38];
+      - address: 2138
+        value_type: U_WORD
+        read_lambda: return id(hp1_regs)[39];
+      - address: 11006
+        value_type: U_WORD
+        read_lambda: return 0;
+      - address: 11160
+        value_type: U_WORD
+        read_lambda: return 0xFFFF;
+      - address: 11161
+        value_type: U_WORD
+        read_lambda: return 0xFFFF;
+      - address: 11162
+        value_type: U_WORD
+        read_lambda: return 0xFFFF;
+      - address: 11163
+        value_type: U_WORD
+        read_lambda: return 0xFFFF;
+      - address: 11164
+        value_type: U_WORD
+        read_lambda: return 0xFFFF;
+      - address: 11165
+        value_type: U_WORD
+        read_lambda: return 0xFFFF;
+      - address: 11166
+        value_type: U_WORD
+        read_lambda: return 0xFFFF;
+      - address: 11167
+        value_type: U_WORD
+        read_lambda: return 0xFFFF;
+      - address: 11168
+        value_type: U_WORD
+        read_lambda: return 0xFFFF;
+      - address: 11169
+        value_type: U_WORD
+        read_lambda: return 0xFFFF;
+      - address: 11170
+        value_type: U_WORD
+        read_lambda: return 0xFFFF;
+      - address: 11171
+        value_type: U_WORD
+        read_lambda: return 0xFFFF;
+      - address: 11172
+        value_type: U_WORD
+        read_lambda: return 0xFFFF;
+      - address: 11173
+        value_type: U_WORD
+        read_lambda: return 0xFFFF;
+      - address: 11174
+        value_type: U_WORD
+        read_lambda: return 0xFFFF;
+      - address: 11175
+        value_type: U_WORD
+        read_lambda: return 0xFFFF;
+      - address: 11176
+        value_type: U_WORD
+        read_lambda: return 0xFFFF;
+      - address: 11177
+        value_type: U_WORD
+        read_lambda: return 0xFFFF;
+      - address: 11178
+        value_type: U_WORD
+        read_lambda: return 0xFFFF;
+      - address: 11179
+        value_type: U_WORD
+        read_lambda: return 0xFFFF;
+      - address: 11219
+        value_type: U_WORD
+        read_lambda: return 0xFFFF;
+      - address: 11220
+        value_type: U_WORD
+        read_lambda: return 0xFFFF;
+      - address: 11221
+        value_type: U_WORD
+        read_lambda: return 0xFFFF;
+      - address: 11222
+        value_type: U_WORD
+        read_lambda: return 0xFFFF;
+      - address: 11223
+        value_type: U_WORD
+        read_lambda: return 0xFFFF;
+      - address: 11224
+        value_type: U_WORD
+        read_lambda: return 0xFFFF;
+      - address: 11225
+        value_type: U_WORD
+        read_lambda: return 0xFFFF;
+      - address: 11226
+        value_type: U_WORD
+        read_lambda: return 0xFFFF;
+      - address: 11227
+        value_type: U_WORD
+        read_lambda: return 0xFFFF;
+      - address: 11228
+        value_type: U_WORD
+        read_lambda: return 0xFFFF;
+      - address: 11229
+        value_type: U_WORD
+        read_lambda: return 0xFFFF;
+      - address: 11230
+        value_type: U_WORD
+        read_lambda: return 0xFFFF;
+      - address: 11231
+        value_type: U_WORD
+        read_lambda: return 0xFFFF;
+      - address: 11232
+        value_type: U_WORD
+        read_lambda: return 0xFFFF;
+      - address: 11233
+        value_type: U_WORD
+        read_lambda: return 0xFFFF;
+      - address: 11234
+        value_type: U_WORD
+        read_lambda: return 0xFFFF;
+      - address: 11235
+        value_type: U_WORD
+        read_lambda: return 0xFFFF;
+      - address: 11236
+        value_type: U_WORD
+        read_lambda: return 0xFFFF;
+      - address: 11237
+        value_type: U_WORD
+        read_lambda: return 0xFFFF;
+      - address: 11238
+        value_type: U_WORD
+        read_lambda: return 0xFFFF;
+
