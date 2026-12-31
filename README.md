@@ -9,7 +9,7 @@ ESP32 + RS485 bridge waarmee een **OpenQuatt Heatpump Controller Q-edition** lok
 | Variant | Map | Geschikt voor | Vereiste OpenQuatt-versie | Kenmerken |
 | :--- | :--- | :--- | :--- | :--- |
 | **1. Universele HTTP Bridge** *(aanbevolen)* | `http-bridge/` | **Quatt V1.5, V2 & Duo** | **Standaard release (`v0.69.0+`)** | Eén firmware voor **Single én Duo** (instelbaar via `http://cic-bridge.local`), geen wijzigingen aan OpenQuatt nodig. |
-| **2. V1 Tweerichtings UDP Bridge** | `udp-v1-bridge/` | **Quatt V1** *(met flowsensor & OT-thermostaat op de CiC)* | Fork `GtHbbrr/OpenQuatt` (`feature/local-udp-telemetry`) | Tweerichtingsverkeer: stuurt ODU-data naar de CiC én haalt **V1-flow**, **thermostaat** en **aanvoertemperatuur** op uit de CiC zonder HA. |
+| **2. V1 Tweerichtings UDP Bridge** | `udp-v1-bridge/` | **Quatt V1 Single & Duo** *(met flowsensor & OT-thermostaat op de CiC)* | Fork `GtHbbrr/OpenQuatt` (`feature/local-udp-telemetry`) | Tweerichtingsverkeer: stuurt ODU-data naar de CiC én haalt **V1-flow**, **thermostaat** en **aanvoertemperatuur** op uit de CiC zonder HA. |
 
 ---
 
